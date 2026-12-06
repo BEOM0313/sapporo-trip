@@ -973,12 +973,14 @@ let migrating=false;
 async function migratePlan(){
   if(migrating||seeding||!store)return;migrating=true;
   try{
-    await store.set("items","cfg-plan-v3",{cat:"cfg",key:"plan-v3",at:Date.now()});
     const keep=new Set(PRESET.map((p,i)=>presetId(i)));
     const old=items.filter(x=>/^seed[23]?-\d+$/.test(x.id)&&x.src==="preset"&&(x.cat==="plan"||x.cat==="stays")&&!keep.has(x.id));
-    for(const x of old)await store.del("items",x.id);
-    for(let i=2;i<PRESET.length;i++){const id=presetId(i);if(PRESET[i].cat==="stays"||!items.some(x=>x.id===id))await store.set("items",id,presetDoc(PRESET[i]))}
+    const jobs=old.map(x=>store.del("items",x.id));
+    for(let i=2;i<PRESET.length;i++){const id=presetId(i);if(PRESET[i].cat==="stays"||!items.some(x=>x.id===id))jobs.push(store.set("items",id,presetDoc(PRESET[i])))}
+    await Promise.all(jobs);
     const ti=PRESET_TOURS.length-1,tid="seedtour-"+String(ti).padStart(2,"0");if(!items.some(x=>x.id===tid))await store.set("items",tid,Object.assign({},BLANK,{cat:"tours",src:"preset",by:"Claude 추천",at:Date.now()},PRESET_TOURS[ti]));
+    /* 다 끝난 뒤에 완료 표시: 중간에 앱이 닫히거나 새로고침돼도 다음에 다시 이어서 함 */
+    await store.set("items","cfg-plan-v4",{cat:"cfg",key:"plan-v4",at:Date.now()});
     toast("일정을 새로 고쳤습니다: 14일 맥주·초콜릿 공장, 16~17일 노보리베쓰 교통");
   }catch(e){fail()}
   migrating=false;
@@ -986,7 +988,7 @@ async function migratePlan(){
 async function seedDefaults(onlyMissing){
   if(seeding||!store)return;seeding=true;
   try{
-    if(!onlyMissing){await store.set("items","cfg-seeded",{cat:"cfg",key:"seeded",at:Date.now()});await store.set("items","cfg-plan-v3",{cat:"cfg",key:"plan-v3",at:Date.now()})}
+    if(!onlyMissing){await store.set("items","cfg-seeded",{cat:"cfg",key:"seeded",at:Date.now()});await store.set("items","cfg-plan-v4",{cat:"cfg",key:"plan-v4",at:Date.now()})}
     for(let i=0;i<PRESET.length;i++){
       const id=presetId(i);
       if(onlyMissing&&items.some(x=>x.id===id))continue;
@@ -1867,7 +1869,7 @@ function begin(s,isShared){
     else if(!(meta&&meta.fromCache)&&!seeding&&items.some(i=>i.cat==="cfg"&&i.key==="seeded")&&!items.some(i=>i.cat==="cfg"&&i.key==="seeded-kr"))seedKr(false);
     if(!(meta&&meta.fromCache))[["seedkr-07","공항철도·리무진으로 이동"],["seedkr-08","마무리 저녁·해산"]].forEach(([id,t])=>{const x=items.find(i=>i.id===id);if(x&&x.src==="preset"&&x.title===t&&!x.who)store.del("items",id).catch(()=>{})});
     if(isShared&&!(meta&&meta.fromCache)&&items.some(i=>i.cat==="cfg"&&i.key==="seeded")&&!items.some(i=>i.cat==="cfg"&&i.key==="seeded-tours"))seedTours();
-    if(!(meta&&meta.fromCache)&&!seeding&&items.some(i=>i.cat==="cfg"&&i.key==="seeded")&&!items.some(i=>i.cat==="cfg"&&i.key==="plan-v3"))migratePlan();
+    if(!(meta&&meta.fromCache)&&!seeding&&items.some(i=>i.cat==="cfg"&&i.key==="seeded")&&!items.some(i=>i.cat==="cfg"&&i.key==="plan-v4"))migratePlan();
     if(isShared)saveSnap();
     render()},()=>{connErr=true;loaded=true;render()});
   s.watch("comments",d=>{comments=d;if(isShared)saveSnap();render()},()=>{});
@@ -1877,7 +1879,7 @@ fireStore().then(s=>begin(s,true)).catch(()=>{connErr=true;begin(localStore(true
 if("serviceWorker" in navigator&&location.protocol==="https:"){
   const hadSW=!!navigator.serviceWorker.controller;let reloaded=false;
   navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(r=>{r.update().catch(()=>{});document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")r.update().catch(()=>{})})}).catch(()=>{});
-  navigator.serviceWorker.addEventListener("controllerchange",()=>{if(hadSW&&!reloaded){reloaded=true;location.reload()}});
+  navigator.serviceWorker.addEventListener("controllerchange",()=>{if(hadSW&&!reloaded){reloaded=true;const go=()=>{if(migrating||seeding)setTimeout(go,500);else location.reload()};go()}});
 }
 window.addEventListener("online",render);window.addEventListener("offline",render);
 if(!me)setTimeout(askWho,1900);
