@@ -923,7 +923,7 @@ async function fireStore(){
   try{d=fs.initializeFirestore(a,{localCache:fs.persistentLocalCache({tabManager:fs.persistentMultipleTabManager()})})}catch(e){d=fs.getFirestore(a)}
   const col=n=>fs.collection(d,"trips",TRIP_ID,n);
   return {
-    watch(n,cb,err){fs.onSnapshot(col(n),s=>cb(s.docs.map(x=>Object.assign({},x.data(),{id:x.id})),s.metadata),err)},
+    watch(n,cb,err){fs.onSnapshot(col(n),{includeMetadataChanges:true},s=>cb(s.docs.map(x=>Object.assign({},x.data(),{id:x.id})),s.metadata),err)},
     add(n,data){return fs.addDoc(col(n),data)},
     set(n,id,data){return fs.setDoc(fs.doc(col(n),id),data)},
     update(n,id,p){return fs.updateDoc(fs.doc(col(n),id),p)},
